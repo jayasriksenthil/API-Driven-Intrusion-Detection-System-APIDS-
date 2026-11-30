@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Simple Dashboard</title>
+    <style>
+        body { font-family: Arial; margin: 50px; }
+        .container { max-width: 800px; margin: auto; }
+        .card { background: #f4f4f4; padding: 20px; margin: 10px; border-radius: 5px; }
+        .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+        .stat { background: #667eea; color: white; padding: 20px; text-align: center; border-radius: 5px; }
+        .log-entry { background: white; padding: 10px; margin: 5px; border-left: 3px solid #667eea; }
+        button { background: #dc3545; color: white; padding: 10px 20px; border: none; cursor: pointer; }
+        pre { background: #f4f4f4; padding: 10px; overflow-x: auto; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Dashboard</h1>
+        <div id="userInfo"></div>
+        
+        <div class="stats" id="stats">
+            <div class="stat">Loading...</div>
+        </div>
+        
+        <div class="card">
+            <h3>Activity Logs</h3>
+            <div id="logs"></div>
+        </div>
+        
+        <button onclick="logout()">Logout</button>
+        <div id="debug"></div>
+    </div>
+
+    <script>
+        const API_URL = 'http://127.0.0.1:5000';
+        
+        async function callApi(endpoint, method = 'GET', data = null) {
+            const options = {
+                method: method,
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include'
+            };
+            if (data) options.body = JSON.stringify(data);
+            
+            const response = await fetch(`${API_URL}${endpoint}`, options);
+            if (!response.ok) throw new Error(await response.text());
+            return response.json();
+        }
+        
+        async function loadDashboard() {
+            const debugDiv = document.getElementById('debug');
+            debugDiv.innerHTML = 'Loading dashboard data...';
+            
+            try {
+                // First check if authenticated
+                debugDiv.innerHTML += '\nChecking authentication...';
+                const auth = await callApi('/check-auth', 'GET');
+                debugDiv.innerHTML += `\nAuth response: ${JSON.stringify(auth)}`;
+                
+                if (!auth.authenticated) {
+                    debugDiv.innerHTML += '\nNot authenticated! Redirecting to login...';
+                    setTimeout(() => {
+                        window.location.href = 'login.html';
+                    }, 2000);
+                    return;
+                }
+                
+                document.getElementById('userInfo').innerHTML = `<h3>Welcome, ${auth.username}!</h3>`;
+                
+                // Get stats
+                debugDiv.innerHTML += '\nFetching stats...';
+                const stats = await callApi('/dashboard/stats', 'GET');
+                debugDiv.innerHTML += `\nStats received: ${JSON.stringify(stats)}`;
+                
+                // Display stats
+                const statsHtml = `
+                    <div class="stat">Total Activities<br><strong>${stats.total_activities || 0}</strong></div>
+                    <div class="stat">Login Attempts<br><strong>${stats.login_attempts || 0}</strong></div>
+                    <div class="stat">Failed Logins<br><strong>${stats.failed_logins || 0}</strong></div>
+                    <div class="stat">Unique IPs<br><strong>${stats.unique_ips || 0}</strong></div>
+                `;
+                document.getElementById('stats').innerHTML = statsHtml;
+                
+                // Get logs
+                debugDiv.innerHTML += '\nFetching logs...';
+                const activity = await callApi('/activity', 'GET');
+                debugDiv.innerHTML += `\nLogs received: ${activity.logs ? activity.logs.length : 0} records`;
+                
+                if (activity.logs && activity.logs.length > 0) {
+                    const logsHtml = activity.logs.map(log => `
+                        <div class="log-entry">
+                            <strong>${log.action}</strong><br>
+                            Status: ${log.status || 'N/A'}<br>
+                            Time: ${new Date(log.timestamp).toLocaleString()}
+                        </div>
+                    `).join('');
+                    document.getElementById('logs').innerHTML = logsHtml;
+                } else {
+                    document.getElementById('logs').innerHTML = '<p>No activity logs found.</p>';
+                }
+                
+                debugDiv.innerHTML += '\n✅ Dashboard loaded successfully!';
+                
+            } catch (error) {
+                debugDiv.innerHTML += `\n❌ Error: ${error.message}`;
+                console.error('Dashboard error:', error);
+            }
+        }
+        
+        async function logout() {
+            try {
+                await callApi('/logout', 'POST');
+            } catch (error) {}
+            window.location.href = 'login.html';
+        }
+        
+        // Load dashboard
+        loadDashboard();
+    </script>
+</body>
+</html>

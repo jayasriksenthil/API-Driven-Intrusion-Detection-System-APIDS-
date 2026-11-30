@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Security Monitor</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        .stat-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        .stat-card h3 {
+            margin: 0 0 10px 0;
+            font-size: 14px;
+            opacity: 0.9;
+        }
+        .stat-card p {
+            margin: 0;
+            font-size: 32px;
+            font-weight: bold;
+        }
+        .section {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        .log-entry {
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+        }
+        .log-entry:last-child {
+            border-bottom: none;
+        }
+        .ip-item {
+            padding: 10px;
+            background: #f8f9fa;
+            margin: 5px 0;
+            border-radius: 5px;
+        }
+        .navbar {
+            background: white;
+            padding: 15px 30px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            margin-bottom: 30px;
+        }
+        .nav-container {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        .btn-secondary {
+            background: #6c757d;
+            color: white;
+            border: none;
+            padding: 8px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        .dashboard-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 0 20px;
+        }
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f4f4;
+            margin: 0;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <h2>🔒 Security Monitor Dashboard</h2>
+            <div class="nav-links">
+                <span id="usernameDisplay" style="margin-right: 20px;"></span>
+                <button id="logoutBtn" class="btn-secondary">Logout</button>
+            </div>
+        </div>
+    </nav>
+    
+    <div class="dashboard-container">
+        <!-- Statistics Cards -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <h3>Total Activities</h3>
+                <p id="totalActivities">0</p>
+            </div>
+            <div class="stat-card">
+                <h3>Login Attempts</h3>
+                <p id="loginAttempts">0</p>
+            </div>
+            <div class="stat-card">
+                <h3>Failed Logins</h3>
+                <p id="failedLogins">0</p>
+            </div>
+            <div class="stat-card">
+                <h3>Unique IPs</h3>
+                <p id="uniqueIPs">0</p>
+            </div>
+        </div>
+        
+        <!-- Activity Logs -->
+        <div class="section">
+            <h3>📋 Recent Activity Logs</h3>
+            <div id="activityLogs">Loading...</div>
+        </div>
+        
+        <!-- IP Addresses -->
+        <div class="section">
+            <h3>🌐 IP Addresses Used</h3>
+            <div id="ipList">Loading...</div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'http://127.0.0.1:5000';
+        
+        async function loadDashboard() {
+            try {
+                // Check authentication
+                const authResponse = await fetch(`${API_URL}/check-auth`, {
+                    credentials: 'include'
+                });
+                const auth = await authResponse.json();
+                
+                if (!auth.authenticated) {
+                    window.location.href = 'login.html';
+                    return;
+                }
+                
+                // Display username
+                document.getElementById('usernameDisplay').textContent = `Welcome, ${auth.username}!`;
+                
+                // Get dashboard stats
+                const statsResponse = await fetch(`${API_URL}/dashboard/stats`, {
+                    credentials: 'include'
+                });
+                const stats = await statsResponse.json();
+                
+                // Update statistics
+                document.getElementById('totalActivities').textContent = stats.total_activities || 0;
+                document.getElementById('loginAttempts').textContent = stats.login_attempts || 0;
+                document.getElementById('failedLogins').textContent = stats.failed_logins || 0;
+                document.getElementById('uniqueIPs').textContent = stats.unique_ips || 0;
+                
+                // Get activity logs
+                const logsResponse = await fetch(`${API_URL}/activity`, {
+                    credentials: 'include'
+                });
+                const activity = await logsResponse.json();
+                
+                // Display activity logs
+                const logsContainer = document.getElementById('activityLogs');
+                if (activity.logs && activity.logs.length > 0) {
+                    logsContainer.innerHTML = '';
+                    activity.logs.forEach(log => {
+                        const logEntry = document.createElement('div');
+                        logEntry.className = 'log-entry';
+                        logEntry.innerHTML = `
+                            <strong>${log.action}</strong><br>
+                            Status: ${log.status || 'N/A'}<br>
+                            Time: ${new Date(log.timestamp).toLocaleString()}
+                            ${log.details ? `<br>Details: ${log.details}` : ''}
+                            <hr>
+                        `;
+                        logsContainer.appendChild(logEntry);
+                    });
+                } else {
+                    logsContainer.innerHTML = '<p>No activity logs found.</p>';
+                }
+                
+                // Display IP addresses
+                if (stats.ips_list && stats.ips_list.length > 0) {
+                    const ipContainer = document.getElementById('ipList');
+                    ipContainer.innerHTML = '';
+                    stats.ips_list.forEach(ip => {
+                        const ipItem = document.createElement('div');
+                        ipItem.className = 'ip-item';
+                        ipItem.innerHTML = `
+                            <strong>${ip.ip_address}</strong><br>
+                            First seen: ${new Date(ip.first_seen).toLocaleString()}<br>
+                            Last seen: ${new Date(ip.last_seen).toLocaleString()}
+                        `;
+                        ipContainer.appendChild(ipItem);
+                    });
+                } else {
+                    document.getElementById('ipList').innerHTML = '<p>No IP addresses recorded yet.</p>';
+                }
+                
+            } catch (error) {
+                console.error('Dashboard error:', error);
+                document.getElementById('activityLogs').innerHTML = `<p style="color: red;">Error loading dashboard: ${error.message}</p>`;
+            }
+        }
+        
+        // Logout function
+        async function logout() {
+            try {
+                await fetch(`${API_URL}/logout`, {
+                    method: 'POST',
+                    credentials: 'include'
+                });
+            } catch (error) {}
+            window.location.href = 'login.html';
+        }
+        
+        // Load dashboard when page loads
+        loadDashboard();
+        
+        // Refresh every 30 seconds
+        setInterval(loadDashboard, 30000);
+        
+        // Attach logout button event
+        document.getElementById('logoutBtn').addEventListener('click', logout);
+    </script>
+</body>
+</html>
